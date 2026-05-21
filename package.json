@@ -16,7 +16,9 @@
       "types": "./dist/core.d.ts"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "vite build",
     "test": "vitest",
@@ -30,6 +32,8 @@
   "devDependencies": {
     "@testing-library/jest-dom": "^6.0.0",
     "@testing-library/react": "^16.0.0",
+    "@types/react": "^19.2.15",
+    "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^4.0.0",
     "jsdom": "^25.0.0",
     "react": "^18.0.0",
@@ -39,5 +43,12 @@
     "vite-plugin-dts": "^4.0.0",
     "vitest": "^2.0.0"
   },
-  "keywords": ["react", "game", "pixel", "dot", "canvas", "sprite"]
+  "keywords": [
+    "react",
+    "game",
+    "pixel",
+    "dot",
+    "canvas",
+    "sprite"
+  ]
 }
