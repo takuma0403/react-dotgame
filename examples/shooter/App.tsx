@@ -1,12 +1,31 @@
+/*
+ * shooter — 移動・発射・衝突判定のサンプル
+ *
+ * このサンプルでは以下を確認できます:
+ *   - useGameLoop + scene.events.on('tick') で毎フレームのゲームロジックを記述する方法
+ *   - scene.get(id) で取得した SceneObject を直接ミューテーションして速度・位置を更新する方法
+ *   - useCollision で AABB 衝突判定を設定し lastEvent で結果を受け取る方法
+ *   - CollisionEvent の type('collision' / 'outofbounds') を使った処理の分岐
+ *
+ * 操作:
+ *   ArrowLeft / ArrowRight: 自機を左右に移動
+ *   Space: 弾を発射（最大 3 発まで同時に存在できる）
+ */
+
 import { useEffect, useCallback, useRef } from 'react'
 import { DotDisplay, useGameLoop, useCollision, useSprite } from 'react-dotgame'
 import type { SpriteJSON } from 'react-dotgame'
 
+/*
+ * DISPLAY — 画面設定（DotDisplay と useCollision の両方に渡す）
+ *   useCollision の display 引数は outofbounds 判定（画面外チェック）に使われる
+ */
 const DISPLAY = { width: 80, height: 120, dotSize: 5 }
-const PLAYER_SPEED = 30
-const BULLET_SPEED = -60
-const MAX_BULLETS = 3
-const ENEMY_COUNT = 3
+
+const PLAYER_SPEED = 30   // 自機の移動速度（dot/秒）
+const BULLET_SPEED = -60  // 弾の速度（dot/秒）、負値 = 上方向
+const MAX_BULLETS  = 3    // 同時に存在できる弾の最大数
+const ENEMY_COUNT  = 3
 
 const playerJSON: SpriteJSON = {
   width: 7,
@@ -55,15 +74,38 @@ const enemyJSON: SpriteJSON = {
 }
 
 export function App() {
+  /*
+   * useGameLoop(fps) — ゲームループと SceneManager を管理するフック
+   *   objects:      DotDisplay に渡す SceneObject[]
+   *   addObject:    SceneObjectConfig を受け取りオブジェクトを追加・返す
+   *   removeObject: id を指定してシーンからオブジェクトを削除する
+   *   scene:        SceneManager への直接参照。毎フレームのロジックや scene.get(id) に使う
+   */
   const { objects, addObject, removeObject, scene } = useGameLoop(60)
+
   const playerSprite = useSprite(playerJSON)
   const bulletSprite = useSprite(bulletJSON)
   const enemySprite  = useSprite(enemyJSON)
 
-  const keysRef = useRef<Set<string>>(new Set())
+  /*
+   * キー状態・弾管理を useRef で持つ理由:
+   *   setState を使うと毎キー操作で再レンダリングが発生してゲームループが乱れる。
+   *   ref はミューテーションしても再レンダリングを起こさず、tick コールバック内から
+   *   同期的に読み書きできる。
+   */
+  const keysRef        = useRef<Set<string>>(new Set())
   const bulletCountRef = useRef(0)
   const activeBulletIds = useRef<Set<string>>(new Set())
 
+  /*
+   * useCollision(scene, options) — 衝突判定フック
+   *   mode:    'aabb' = 軸並行矩形による高速判定（デフォルト）
+   *            'pixel' = ピクセル完全一致判定（より正確だが計算コスト高）
+   *   display: 画面サイズ設定。outofbounds 判定（画面外チェック）に使われる
+   *   pairs:   省略 → 全オブジェクトの組み合わせを検査
+   *            指定 → [idA, idB][] の形で判定ペアを絞れる（効率化）
+   *   lastEvent: 最後に発生した CollisionEvent | null
+   */
   const { lastEvent } = useCollision(scene, {
     mode: 'aabb',
     display: DISPLAY,
@@ -93,6 +135,15 @@ export function App() {
     }
   }, [])
 
+  /*
+   * scene.events.on('tick', handler) — 毎フレームのゲームロジックを記述する場所
+   *
+   * tick は SceneManager.update(dt) の末尾（位置・フレーム更新後）で発火する。
+   * ハンドラ内では「今フレームの移動が適用済み」の状態を参照できる。
+   *
+   * scene.get(id) が返す SceneObject は SceneManager の Map 内のミュータブルな参照。
+   * obj.vx = value のように直接書き換えると次フレームの移動量に反映される。
+   */
   useEffect(() => {
     const unsub = scene.events.on('tick', () => {
       const player = scene.get('player')
@@ -101,6 +152,7 @@ export function App() {
         if (keysRef.current.has('ArrowLeft'))  vx = -PLAYER_SPEED
         if (keysRef.current.has('ArrowRight')) vx = PLAYER_SPEED
         player.vx = vx
+        // SceneManager.update() が x += vx*dt を適用済みなので、ここで x を補正する
         player.x = Math.max(0, Math.min(DISPLAY.width - player.sprite.width, player.x))
       }
 
@@ -113,9 +165,18 @@ export function App() {
         }
       }
     })
-    return unsub
+    return unsub // scene.events.on() の戻り値が unsubscribe 関数
   }, [scene])
 
+  /*
+   * lastEvent — useCollision が更新する CollisionEvent | null
+   *
+   * CollisionEvent の型:
+   *   type:      'collision' | 'outofbounds'
+   *   a:         イベントを起こした SceneObject
+   *   b:         collision 時の相手 SceneObject（outofbounds 時は undefined）
+   *   timestamp: イベント発生時刻（performance.now() 基準）
+   */
   useEffect(() => {
     if (!lastEvent) return
     if (lastEvent.type === 'outofbounds') {
@@ -141,6 +202,7 @@ export function App() {
     }
   }, [lastEvent])
 
+  /* useCallback でメモ化する理由: addEventListener/removeEventListener のペアで同じ関数参照が必要なため */
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
     keysRef.current.add(e.code)
     if (e.code === 'Space') {
@@ -148,7 +210,7 @@ export function App() {
       if (activeBulletIds.current.size >= MAX_BULLETS) return
       const player = scene.get('player')
       if (!player) return
-      const id = `bullet-${bulletCountRef.current++}`
+      const id = `bullet-${bulletCountRef.current++}` // 連番で一意な ID を生成
       activeBulletIds.current.add(id)
       addObject({
         id,
@@ -180,6 +242,11 @@ export function App() {
       <h2 style={{ color: '#fff', fontFamily: 'monospace' }}>
         shooter — 矢印:移動 / Space:発射
       </h2>
+      {/*
+       * DotDisplay — objects に useGameLoop の objects をそのまま渡す。
+       * 内部の rAF ループが objectsRef.current を毎フレーム参照して描画するため、
+       * React state の更新なしに SceneObject の位置変化がリアルタイムで反映される。
+       */}
       <DotDisplay
         width={DISPLAY.width}
         height={DISPLAY.height}
