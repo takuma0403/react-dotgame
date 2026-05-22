@@ -23,7 +23,10 @@
     "build": "vite build",
     "test": "vitest",
     "test:run": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "example:basic": "vite examples/basic --config examples/basic/vite.config.ts",
+    "example:shooter": "vite examples/shooter --config examples/shooter/vite.config.ts",
+    "example:platformer": "vite examples/platformer --config examples/platformer/vite.config.ts"
   },
   "peerDependencies": {
     "react": ">=18",
